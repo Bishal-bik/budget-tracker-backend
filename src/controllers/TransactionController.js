@@ -1,5 +1,4 @@
 const Transaction = require('../models/TransactionModel');
-const { generateContent } = require('../services/GeminiService');
 
 // CREATE
 const createTransaction = async (req, res) => {
@@ -116,26 +115,24 @@ const getSummary = async (req, res) => {
   }
 };
 
-// AI INSIGHTS (optional, Week 7 pattern) - summarizes spending using Gemini
-const getInsights = async (req, res) => {
+// MONTHLY TRENDS - income vs expense totals grouped by month (for charts)
+const getMonthlyTrends = async (req, res) => {
   try {
-    const transactions = await Transaction.find({ user: req.user.id }).sort({ date: -1 }).limit(30);
+    const transactions = await Transaction.find({ user: req.user.id }).sort({ date: 1 });
 
-    if (transactions.length === 0) {
-      return res.status(200).json({ insight: 'Add a few transactions first and I will generate insights for you.' });
-    }
+    const monthly = {};
+    transactions.forEach((t) => {
+      const key = t.date.toISOString().slice(0, 7); // "YYYY-MM"
+      if (!monthly[key]) monthly[key] = { month: key, income: 0, expense: 0 };
+      monthly[key][t.type] += t.amount;
+    });
 
-    const summaryText = transactions
-      .map((t) => `${t.date.toISOString().split('T')[0]} - ${t.type} - ${t.category} - $${t.amount} - ${t.title}`)
-      .join('\n');
+    // Only keep the most recent 6 months of data
+    const result = Object.values(monthly).slice(-6);
 
-    const prompt = `You are a helpful personal finance assistant. Based on the following recent transactions, give a short 3-4 sentence summary of the user's spending habits and one practical tip to save money.\n\nTransactions:\n${summaryText}`;
-
-    const insight = await generateContent(prompt);
-    res.status(200).json({ insight });
-  } catch (error) {
-    console.error({ error: error.message });
-    res.status(500).json({ message: 'Failed to generate insights', error: error.message });
+    res.status(200).json(result);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 };
 
@@ -146,5 +143,5 @@ module.exports = {
   updateTransaction,
   deleteTransaction,
   getSummary,
-  getInsights
+  getMonthlyTrends
 };
